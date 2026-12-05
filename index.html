@@ -178,6 +178,7 @@ main>.credit{padding-bottom:64px}
 .deTop{display:flex;align-items:center;gap:.3em;padding:.1em .7em .1em .3em;min-height:40px}.deTop svg{width:34px;height:34px;background:#fff;border-radius:50%;flex:none}.deTop span{font-weight:700;font-size:.85em;white-space:nowrap}@media(max-width:520px){.deTop span{display:none}.deTop{padding:.1em .3em}}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+<style>@media print{#syncbar,#tl{display:none!important}}</style>
 <style id="cdStyle">
 /* ===== futuristic shutdown countdown ===== */
 #cdBar{position:relative;z-index:7;display:flex;align-items:center;justify-content:center;gap:.9em;flex-wrap:wrap;padding:.5em 1em;cursor:pointer;color:#dffbff;font-weight:700;font-size:.95em;background:linear-gradient(90deg,#050b1f,#0a1f45 50%,#050b1f);border-bottom:1px solid #00e5ff88;box-shadow:0 0 18px #00e5ff33 inset;overflow:hidden}
@@ -798,7 +799,7 @@ function tabScores(){
   $('#tb').innerHTML=`<div class="bar2"><div><label for="ft">النوع</label><select id="ft">${TYPES.map(t=>`<option value="${t}" ${F.t===t?'selected':''}>${TN[t]}</option>`).join('')}</select></div>
   <div><label for="fg">المجموعة</label><select id="fg"><option value="">الكل</option>${S.st.grp.map(g=>`<option ${F.g===g.code?'selected':''}>${e(g.code)}</option>`).join('')}</select></div>
   <div><label for="fs">الحالة</label><select id="fs"><option value="">الكل</option><option value="done" ${F.s==='done'?'selected':''}>مكتمل</option><option value="inc" ${F.s==='inc'?'selected':''}>غير مكتمل</option></select></div></div>
-  <input id="fq" placeholder="بحث بالاسم" value="${e(F.q)}"><div style="margin:.6em 0;display:flex;gap:.5em"><button class="pri" id="xb" onclick="exportTemplate()">تصدير كشف الدرجات (شكل القسم)</button><button onclick="exportX()">تصدير الجدول المعروض</button><button onclick="window.print()">طباعة / PDF</button></div><div id="tt"></div>`;
+  <input id="fq" placeholder="بحث بالاسم" value="${e(F.q)}"><div style="margin:.6em 0;display:flex;gap:.5em"><button class="pri" id="xb" onclick="dsOpen()">الدرجات بتنسيق القسم</button><button onclick="exportX()">تصدير الجدول المعروض</button><button onclick="window.print()">طباعة / PDF</button></div><div id="tt"></div>`;
   ['ft','fg','fs'].forEach(i=>$('#'+i).onchange=ev=>{F[{ft:'t',fg:'g',fs:'s'}[i]]=ev.target.value;drawTable();});
   let _t;$('#fq').oninput=ev=>{F.q=ev.target.value;clearTimeout(_t);_t=setTimeout(drawTable,150);}; drawTable();
 }
@@ -1368,55 +1369,128 @@ async function trkExcel(){
 
 /* ---------- export in the department's official template layout ---------- */
 const loadJs=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.appendChild(s);});
-async function exportTemplate(){
-  const b=$('#xb'); if(b){b.disabled=true;b.textContent='جارٍ التجهيز...';}
+/* ---------- الدرجات بتنسيق القسم (عرض ودمج وطباعة وتصدير فقط) ---------- */
+/* أعمدة الشيت بنفس ترتيب كشف القسم */
+const DSC=[['tot','Total (100)'],['act','Activity (10)'],['lt','Total (30)'],['q2','Quiz2 (10)'],['q1','Quiz1 (10)'],['lp','Participation (4)'],['la','Absent (6)'],
+  ['rt','Total (20)'],['rs','Sheet (15)'],['ra','Absent (5)'],['pt','Total (20)'],['ps','Sheet (15)'],['pa','Absent (5)'],['at','Total (20)'],['as','Sheet (15)'],['aa','Absent (5)']];
+const DS_TITLE='Evaluation for second year students in clinical obstetric nursing for academic year 2026 /2027';
+let D=null;
+const dsNum=x=>x==null||x===''?null:(isNaN(Number(x))?x:Number(x));
+const dsRow=s=>{
+  const l=D.L[s.student_code]||{}, c=t=>D.C[s.student_code+'|'+t]||{}, labRec=l.sessions_recorded>0, labAbs=labRec&&Number(l.sessions_attended)===0;
+  const r={s,act:10,lt:dsNum(l.total_30),q2:dsNum(l.quiz2_10),q1:dsNum(l.quiz1_10),lp:labRec?dsNum(l.participation_4):null,
+    la:labAbs?'غـ':(labRec?Number(l.att_sum_3||0)+Number(l.beh_sum_3||0):null)};
+  [['r','labor'],['p','postnatal'],['a','antenatal']].forEach(([k,t])=>{const x=c(t);r[k+'t']=dsNum(x.total_20);r[k+'s']=dsNum(x.sheet_score_15);r[k+'a']=x.absent_all?'غـ':dsNum(x.att_beh_display);});
+  r.tot=Math.round(['act','lt','rt','pt','at'].reduce((a,k)=>a+(typeof r[k]==='number'?r[k]:0),0)*100)/100;
+  return r;
+};
+/* ورقة لكل مجموعة، أو ورقة واحدة أبجدية عند الدمج */
+function dsSheets(){
+  if(D.merge){ const rows=D.stu.slice().sort((a,b)=>a.full_name.trim().localeCompare(b.full_name.trim(),'ar')||nat(a.student_code,b.student_code)).map(dsRow);
+    return rows.length?[{name:'جميع المجموعات',rows:rows.map((r,i)=>(r.no=i+1,r))}]:[]; }
+  return D.grp.map(g=>({name:g,rows:D.stu.filter(s=>s.group_code===g).sort((a,b)=>a.serial_no-b.serial_no).map(s=>{const r=dsRow(s);r.no=s.serial_no;return r;})})).filter(x=>x.rows.length);
+}
+const DS_CSS=`<style id="dsCss">
+main.ds{max-width:1180px;padding:.8em}
+.dsBar{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:.7em;display:grid;gap:.6em;margin-bottom:.8em}
+.dsRow{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}.dsRow>input,.dsRow>select{flex:1 1 190px;width:auto}
+.dsRow label{display:flex;align-items:center;gap:.35em;margin:0}.dsRow label input{width:20px;min-height:20px}
+
+.dsSheet{background:#fff;color:#000;border:1px solid var(--line);margin-bottom:1.2em;padding:8px;overflow-x:auto;direction:ltr}
+.dsSheet table{border-collapse:collapse;width:100%;min-width:900px;table-layout:fixed;font-family:Calibri,Arial,sans-serif;font-size:14px}
+.dsSheet th,.dsSheet td{border:1px solid #000;padding:2px 1px;text-align:center;vertical-align:middle;white-space:nowrap;overflow:hidden;position:static;background:#fff;color:#000}
+.dsSheet table th{font-family:'Times New Roman',serif;font-size:13px;background:#fff!important;color:#000!important;border-color:#000!important}
+.dsSheet table th.f{background:#d9e2f3!important}
+.dsSheet th.v{height:120px}.dsSheet th.v span{writing-mode:vertical-rl;transform:rotate(180deg);display:inline-block}
+.dsSheet table th.ttl,.dsSheet table th.code{border:0!important}.dsSheet table th.ttl{color:#7f7f7f!important;font-size:15px;white-space:normal;height:48px}
+.dsSheet table th.code{font-family:Arial;font-size:18px}.dsSheet th.ttl img{height:44px;float:left}
+.dsSheet td.nm{direction:rtl;text-align:right;font-family:Arial;padding:2px 6px;text-overflow:ellipsis}
+.dsSheet{content-visibility:auto;contain-intrinsic-size:auto 900px}
+@media print{
+  .dsSheet tr.dsAll{display:none}
+  @page{size:A4 portrait;margin:8mm 6mm}
+  body{background:#fff!important}body::before,body::after,#cdBar,#cdMod,#tl,.dsNo{display:none!important}
+  main.ds{max-width:none;padding:0;margin:0}
+  .dsSheet{content-visibility:visible;border:0;padding:0;margin:0;overflow:visible;break-after:page}.dsSheet:last-child{break-after:auto}
+  .dsSheet table{min-width:0;font-size:9.5px}.dsSheet table th{font-size:9px}.dsSheet table th.ttl{font-size:11px}.dsSheet th.v{height:78px}
+  .dsSheet thead{display:table-header-group}.dsSheet tr{break-inside:avoid}.dsSheet td{background:#fff!important;height:17px}
+  .dsSheet td.nm{font-size:10px}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>`;
+
+
+async function dsOpen(){
+  if(!S.period) return alert('لا توجد فترة مفتوحة');
+  app.innerHTML='<main><p>جارٍ تحميل الدرجات...</p></main>';
   try{
+    const f=q=>q.eq('period_id',S.period.id);
+    const [grp,stu,cl,lb]=await Promise.all([all('groups','code',q=>q.order('code')),
+      all('students','student_code,group_code,serial_no,full_name',q=>q.order('student_code')),
+      all('v_clinical_summary','*',q=>f(q).order('student_code').order('training_type_code')),
+      all('v_lab_summary','*',q=>f(q).order('student_code'))]);
+    D={merge:false,stu,grp:grp.map(g=>g.code).sort(nat),C:Object.fromEntries(cl.map(r=>[r.student_code+'|'+r.training_type_code,r])),L:Object.fromEntries(lb.map(r=>[r.student_code,r]))};
+  }catch(er){ app.innerHTML=`<main><div class="card">فشل التحميل: ${e(er.message)}<br><button onclick="dsClose()">رجوع</button></div></main>`; return; }
+  app.innerHTML=DS_CSS+`<main class="ds"><div class="dsBar dsNo">
+    <div class="dsRow"><button onclick="dsClose()">→ رجوع</button><b>الدرجات بتنسيق القسم</b><span class="muted">${D.stu.length} طالب</span></div>
+    <div class="dsRow"><label><input type="checkbox" id="dsM"> دمج كل المجموعات في مجموعة واحدة (ترتيب أبجدي)</label></div>
+    <div class="dsRow"><button onclick="window.print()">🖨️ طباعة / PDF</button><button id="dsX" onclick="dsExcel()">📊 تصدير Excel</button></div>
+    </div><div id="dsBody"></div></main>`;
+  $('#dsM').onchange=ev=>{D.merge=ev.target.checked;dsDraw();};
+  scrollTo(0,0); dsDraw();
+}
+function dsClose(){ D=null; staffView('scores'); }
+function dsDraw(){
+  const colg=`<colgroup>${DSC.map((c,i)=>`<col style="width:${i===0?'6%':'3.7%'}">`).join('')}<col><col style="width:3.6%"></colgroup>`;
+  const v=t=>`<th class="v"><span>${t}</span></th>`, tr1=r=>`<tr>${DSC.map(c=>`<td>${e(r[c[0]]??'')}</td>`).join('')}<td class="nm" title="${e(r.s.full_name)}">${e(r.s.full_name)}</td><td>${r.no}</td></tr>`;
+  $('#dsBody').innerHTML=dsSheets().map(sh=>`<section class="dsSheet"><table>${colg}<thead>
+    <tr><th class="ttl" colspan="18"><img src="${LOGO}" alt="">${DS_TITLE}</th></tr>
+    <tr${D.merge?' class="dsAll"':''}><th class="code" colspan="18" dir="auto">${e(sh.name)}</th></tr>
+    <tr><th class="f" rowspan="2">Total (100)</th><th class="f v" rowspan="2"><span>Activity (10)</span></th><th colspan="5">Lab</th><th colspan="3">Labour</th><th colspan="3">Post</th><th colspan="3">Ante</th><th class="f" rowspan="2">Names</th><th class="f" rowspan="2">م</th></tr>
+    <tr>${DSC.slice(2).map(c=>v(c[1])).join('')}</tr></thead><tbody>${sh.rows.map(tr1).join('')}</tbody></table></section>`).join('')||'<div class="card">لا توجد بيانات</div>';
+}
+async function dsDownload(wb,name){
+  const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download=`${name}_${new Date().toISOString().slice(0,10)}.xlsx`; a.click();
+}
+async function dsExcel(){
+  const b=$('#dsX'); b.disabled=true; b.textContent='جارٍ التجهيز...';
+  try{
+    const sheets=dsSheets(); if(!sheets.length) throw new Error('لا توجد نتائج للتصدير');
     if(!window.ExcelJS) await loadJs('https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js');
-    const {grp,stu,cl,lb,gt}=S.st, wb=new ExcelJS.Workbook();
+    const wb=new ExcelJS.Workbook();
     const LOGOPNG=await new Promise(ok=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=128;c.getContext('2d').drawImage(im,0,0,128,128);ok(c.toDataURL('image/png'));};im.onerror=()=>ok(null);im.src=LOGO;});
-    const C={},L={},G={}; cl.forEach(r=>C[r.student_code+'|'+r.training_type_code]=r); lb.forEach(r=>L[r.student_code]=r); gt.forEach(r=>G[r.student_code]=r);
-    const v=x=>x==null||x===''?null:(isNaN(Number(x))?x:Number(x));
-    const codes=(S.f&&S.f.g)?[S.f.g]:grp.map(g=>g.code);
     const thin={style:'thin'}, bd={top:thin,left:thin,bottom:thin,right:thin}, ctr={horizontal:'center',vertical:'middle',wrapText:true};
     const fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9E2F3'}};
-    for(const code of codes){
-      const ws=wb.addWorksheet(code,{pageSetup:{orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'3:4',horizontalCentered:true,margins:{left:.25,right:.25,top:.5,bottom:.5,header:.3,footer:.3}}});
-      ws.columns=Array.from({length:18},(_,i)=>({width:i===0?9:i===1?7:i===16?50:i===17?5:6}));
+    for(const sh of sheets){
+      const ws=wb.addWorksheet(sh.name,{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'3:4',horizontalCentered:true,margins:{left:.25,right:.25,top:.5,bottom:.5,header:.3,footer:.3}}});
+      const nCol=18;
+      ws.columns=Array.from({length:nCol},(_,i)=>({width:i===0?9:i===1?7:i===16?50:i===17?5:6}));
       ws.mergeCells('B1:R1'); ws.mergeCells('A2:R2');
       ['A3:A4','B3:B4','C3:G3','H3:J3','K3:M3','N3:P3','Q3:Q4','R3:R4'].forEach(r=>ws.mergeCells(r));
-      Object.assign(ws.getCell('B1'),{value:'Evaluation for second year students in clinical obstetric nursing for academic year 2025 /2026'});
-      ws.getCell('B1').font={name:'Times New Roman',size:13,bold:true,color:{argb:'FF7F7F7F'}}; ws.getCell('B1').alignment=ctr;
-      ws.getCell('A2').value=code; ws.getCell('A2').font={name:'Arial',size:14,bold:true}; ws.getCell('A2').alignment=ctr;
+      ws.getCell('B1').value=DS_TITLE; ws.getCell('B1').font={name:'Times New Roman',size:13,bold:true,color:{argb:'FF7F7F7F'}}; ws.getCell('B1').alignment=ctr;
+      ws.getCell('A2').value=sh.name; ws.getCell('A2').font={name:'Arial',size:14,bold:true}; ws.getCell('A2').alignment=ctr;
+      for(let c=1;c<=nCol;c++){ for(const r of [3,4]){const x=ws.getCell(r,c);x.border=bd;x.alignment=ctr;x.font={name:'Arial',size:r===3?12:11,bold:true};} }
       const h3={A3:'Total (100)',B3:'Activity (10)',C3:'Lab',H3:'Labour',K3:'Post',N3:'Ante',Q3:'Names',R3:'م'};
-      const h4=['Total (30)','Quiz2 (10)','Quiz1 (10)','Participation (4)','Absent (6)','Total (20)','Sheet (15)','Absent (5)','Total (20)','Sheet (15)','Absent (5)','Total (20)','Sheet (15)','Absent (5)'];
-      for(let c=1;c<=18;c++){ for(const r of [3,4]){const x=ws.getCell(r,c);x.border=bd;x.alignment=ctr;x.font={name:'Arial',size:r===3?12:11,bold:true};} }
-      for(const k in h3){ws.getCell(k).value=h3[k];}
-      h4.forEach((t,i)=>{const x=ws.getCell(4,i+3);x.value=t;x.alignment={...ctr,textRotation:90};});
+      for(const k in h3) ws.getCell(k).value=h3[k];
+      DSC.slice(2).forEach((c,i)=>{const x=ws.getCell(4,i+3);x.value=c[1];x.alignment={...ctr,textRotation:90};});
       ['A3','B3','Q3','R3'].forEach(k=>ws.getCell(k).fill=fill); ws.getCell('B3').alignment={...ctr,textRotation:90};
       if(LOGOPNG){const id=wb.addImage({base64:LOGOPNG,extension:'png'});ws.addImage(id,{tl:{col:0,row:0},ext:{width:56,height:56}});}
       ws.getRow(1).height=44; ws.getRow(2).height=24; ws.getRow(3).height=20; ws.getRow(4).height=92;
-      const ss=stu.filter(s=>s.group_code===code).sort((a,b)=>a.serial_no-b.serial_no);
-      ss.forEach((s,i)=>{
-        const r=5+i, l=L[s.student_code]||{}, g=G[s.student_code]||{};
-        const cs=t=>C[s.student_code+'|'+t]||{};
-        const clin=t=>{const c=cs(t);const ab=c.absent_all;return [v(c.total_20),v(c.sheet_score_15),ab?'غـ':v(c.att_beh_display)];};
-        const labAbs=l.sessions_recorded>0&&l.sessions_attended===0, labRec=l.sessions_recorded>0, labAB=labRec?Number(l.att_sum_3||0)+Number(l.beh_sum_3||0):null;
-        const row=[null,10,v(l.total_30),v(l.quiz2_10),v(l.quiz1_10),labRec?v(l.participation_4):null,labAbs?'غـ':v(labAB),
-          ...clin('labor'),...clin('postnatal'),...clin('antenatal'),s.full_name,s.serial_no];
-        row.forEach((val,j)=>{const x=ws.getCell(r,j+1);x.value=val;x.border=bd;
-          x.font={name:j>=16?'Arial':'Calibri',size:j>=16?12:11};
+      sh.rows.forEach((r,i)=>{
+        const n=5+i, row=[...DSC.map(c=>r[c[0]]),r.s.full_name,r.no];
+        row.forEach((val,j)=>{const x=ws.getCell(n,j+1);x.value=val;x.border=bd;
+          x.font={name:j===16||j===17?'Arial':'Calibri',size:j===16||j===17?12:11};
           x.alignment=j===16?{horizontal:'right',vertical:'middle'}:{horizontal:'center',vertical:'middle',wrapText:true};});
-        /* الإجمالي (100) = Lab (30) + Activity (10) + Labour (20) + Post (20) + Ante (20) — معادلة تلقائية */
-        const sm=[1,2,7,10,13].reduce((a,k)=>a+(typeof row[k]==='number'?row[k]:0),0);
-        ws.getCell(r,1).value={formula:`SUM(B${r},C${r},H${r},K${r},N${r})`,result:sm};
-        ws.getRow(r).height=17.5;
+        /* الإجمالي (100) = Activity + Lab + Labour + Post + Ante — معادلة تلقائية */
+        ws.getCell(n,1).value={formula:`SUM(B${n},C${n},H${n},K${n},N${n})`,result:r.tot};
+        ws.getRow(n).height=17.5;
       });
     }
-    const buf=await wb.xlsx.writeBuffer(), a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-    a.download=`Nursing_Groups_${(S.f&&S.f.g)||'all'}_${new Date().toISOString().slice(0,10)}.xlsx`; a.click();
+    await dsDownload(wb,`Nursing_Groups_${D.merge?'merged':'all'}`);
   }catch(er){alert('فشل التصدير: '+er.message);}
-  if(b){b.disabled=false;b.textContent='تصدير كشف الدرجات (شكل القسم)';}
+  b.disabled=false; b.textContent='📊 تصدير Excel';
 }
 
 /* ---------- start ---------- */
