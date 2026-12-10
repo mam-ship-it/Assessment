@@ -1376,19 +1376,161 @@ const DSC=[['tot','Total (100)'],['act','Activity (10)'],['lt','Total (30)'],['q
 const DS_TITLE='Evaluation for second year students in clinical obstetric nursing for academic year 2026 /2027';
 let D=null;
 const dsNum=x=>x==null||x===''?null:(isNaN(Number(x))?x:Number(x));
+/* ---------- تعديل الدرجات (مدير النظام) ---------- */
+const DS_OV=['act','lp','la','ra','pa','aa'];
+const DS_MAX={act:10,lp:4,la:6,ra:5,pa:5,aa:5,q1:10,q2:10,rs:15,ps:15,as:15};
+const DS_RO=['tot','lt','rt','pt','at'];
+const DS_COL={act:'النشاط',lp:'المشاركة',la:'حضور اللاب',q1:'كويز 1',q2:'كويز 2',ra:'حضور Labour',rs:'شيت Labour',pa:'حضور Post',ps:'شيت Post',aa:'حضور Ante',as:'شيت Ante'};
+const dsUUID=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const dsTrim=x=>x==null||x===''?'':String(Number(x));
+/* القيمة المخزنة فعليًا في قاعدة البيانات */
+function dsStored(code,col){
+  if(DS_OV.includes(col)){const v=D.ov[code+'|'+col];return v===undefined?null:v;}
+  if(col==='q1'||col==='q2') return dsTrim((D.L[code]||{})[col==='q1'?'quiz1_10':'quiz2_10']);
+  return dsTrim((D.C[code+'|'+{rs:'labor',ps:'postnatal',as:'antenatal'}[col]]||{}).sheet_score_15);
+}
+async function dsLoad(){
+  const f=q=>q.eq('period_id',S.period.id);
+  const [cl,lb,ov]=await Promise.all([
+    all('v_clinical_summary','*',q=>f(q).order('student_code').order('training_type_code')),
+    all('v_lab_summary','*',q=>f(q).order('student_code')),
+    all('dept_sheet_overrides','student_code,col,value',q=>f(q).order('id'))]);
+  D.C=Object.fromEntries(cl.map(r=>[r.student_code+'|'+r.training_type_code,r]));
+  D.L=Object.fromEntries(lb.map(r=>[r.student_code,r]));
+  D.ov=Object.fromEntries(ov.map(r=>[r.student_code+'|'+r.col,r.value]));
+}
+const dsCanEdit=()=>S.me?.role==='admin';
+function dsToolbar(){
+  if(!dsCanEdit()) return '';
+  const n=Object.keys(D.pend).length;
+  return `<button id="tbE" class="${D.edit?'pri':''}">${D.edit?'✓ وضع التعديل مفعّل':'✏️ تعديل الدرجات'}</button>
+  <button id="tbS" class="pri" ${n&&!D.busy?'':'disabled'}>💾 حفظ التعديلات${n?` (${n})`:''}</button>
+  <button id="tbU" ${(D.undo.length||D.saved.length)&&!D.busy?'':'disabled'}>↶ تراجع</button>
+  <button id="tbR" ${D.redo.length&&!D.busy?'':'disabled'}>↷ إعادة</button>
+  <button id="tbC" ${n&&!D.busy?'':'disabled'}>✖ إلغاء غير المحفوظ</button>
+  <button id="tbL">📋 سجل نشاطي</button>
+  <button id="tbA" ${D.busy?'disabled':''} style="color:#b3261e">⏪ رجوع عن كل التعديلات</button>`;
+}
+function dsBarDraw(){
+  const t=$('#dsTools'); if(!t) return; t.innerHTML=dsToolbar(); if(!dsCanEdit()) return;
+  $('#tbE').onclick=()=>{D.edit=!D.edit;dsDraw();};
+  $('#tbS').onclick=dsSave; $('#tbU').onclick=dsUndo; $('#tbR').onclick=dsRedo;
+  $('#tbC').onclick=()=>{ if(confirm('إلغاء كل التعديلات غير المحفوظة؟')){D.pend={};D.undo=[];D.redo=[];dsDraw();} };
+  $('#tbL').onclick=()=>dsLog(false); $('#tbA').onclick=dsRevertAll;
+}
+function dsSetPend(k,v){ if(v===undefined) delete D.pend[k]; else D.pend[k]=v; }
+function dsCell(td){
+  if(!D.edit||D.busy||td.querySelector('input')) return;
+  const code=td.parentNode.dataset.s, col=td.dataset.c, k=code+'|'+col, was=td.textContent.trim();
+  const inp=document.createElement('input'); inp.value=was==='—'||(!DS_OV.includes(col)&&was==='غـ')?'':was;
+  inp.style.cssText='width:100%;min-height:0;padding:0;text-align:center;font:inherit';
+  td.textContent=''; td.appendChild(inp); inp.focus(); inp.select();
+  const start=inp.value; let done=false;
+  const finish=ok=>{
+    if(done) return; done=true;
+    let v=inp.value.trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫','.');
+    if(v==='غ') v='غـ'; if(v==='—'||v==='-') v='';
+    if(ok&&v!==start){
+      if(v==='غـ'&&!DS_OV.includes(col)){ alert('الغياب يُسجل في خانة الغياب. في خانة الشيت أو الكويز اترك الخانة فارغة.'); }
+      else if(v!==''&&v!=='غـ'&&!(/^\d{1,2}(\.\d{1,2})?$/.test(v)&&Number(v)<=DS_MAX[col])){ alert(`قيمة غير صالحة. المسموح من 0 إلى ${DS_MAX[col]}`); }
+      else{ D.undo.push({k,from:D.pend[k],to:v}); D.redo=[]; dsSetPend(k,v); }
+    }
+    const y=scrollY; dsDraw(); scrollTo(0,y);
+  };
+  inp.onblur=()=>finish(true);
+  inp.onkeydown=ev=>{ if(ev.key==='Enter') finish(true); else if(ev.key==='Escape') finish(false); };
+}
+async function dsRpc(code,col,pNew,pOld,shown,kind){
+  const {error}=await SB.rpc('dept_save',{p_period:S.period.id,p_batch:D.batch,p_code:code,p_col:col,p_new:pNew,p_old:pOld,p_shown:shown,p_kind:kind,p_undo_of:kind==='edit'?null:D.batch});
+  if(error) throw error;
+}
+/* تنفيذ مجموعة تغييرات واحدة واحدة مع تجميع الأخطاء */
+async function dsRun(list,fn){
+  D.busy=true; dsBarDraw(); const err=[]; let ok=0;
+  for(const x of list){ try{ await fn(x); ok++; }catch(er){ err.push(`${x.code} – ${DS_COL[x.col]}: ${er.message||er}`); } $('#dsSt').textContent=`جارٍ التنفيذ ${ok+err.length}/${list.length}...`; }
+  try{ await dsLoad(); }catch(er){ err.push('تعذر تحديث البيانات: أعد فتح الكشف'); }
+  D.busy=false; dsDraw();
+  $('#dsSt').textContent=`تم تنفيذ ${ok} من ${list.length}`;
+  if(err.length) alert('لم يتم تنفيذ:\n'+err.slice(0,15).join('\n'));
+}
+async function dsEnsureOriginal(){
+  const {data,error}=await SB.from('dept_sheet_original').select('period_id').eq('period_id',S.period.id);
+  if(error) throw error; if(data.length) return;
+  const rows=D.stu.map(s=>{const r=dsRow(s,true);return {s,v:Object.fromEntries(DSC.map(c=>[c[0],r[c[0]]??null]))};});
+  const ins=await SB.from('dept_sheet_original').insert({period_id:S.period.id,data:{rows}}); if(ins.error) throw ins.error;
+}
+async function dsSave(){
+  const keys=Object.keys(D.pend); if(!keys.length) return;
+  if(!navigator.onLine) return alert('الحفظ يحتاج اتصال بالإنترنت');
+  if(!confirm(`حفظ ${keys.length} تعديل على السيستم؟`)) return;
+  try{ await dsEnsureOriginal(); }catch(er){ return alert('تعذر حفظ النسخة الأصلية: '+er.message); }
+  const group=[];
+  await dsRun(keys.map(k=>{const [code,col]=k.split('|');return {k,code,col,v:D.pend[k]};}), async x=>{
+    const stored=dsStored(x.code,x.col), ov=DS_OV.includes(x.col);
+    const shownOld=(()=>{const keep=D.pend;D.pend={};const r=dsRow(D.stu.find(s=>s.student_code===x.code));D.pend=keep;return String(r[x.col]??'');})();
+    const old=ov?(stored??shownOld):stored;
+    await dsRpc(x.code,x.col,x.v,old,x.v,'edit');
+    group.push({code:x.code,col:x.col,old,had:!ov||stored!==null,now:x.v}); delete D.pend[x.k];
+  });
+  if(group.length) D.saved.push(group);
+  D.undo=[]; D.redo=[]; dsDraw();
+}
+async function dsUndo(){
+  if(D.undo.length){ const a=D.undo.pop(); D.redo.push(a); dsSetPend(a.k,a.from); return dsDraw(); }
+  const g=D.saved[D.saved.length-1]; if(!g) return;
+  if(!confirm(`التراجع عن آخر حفظ (${g.length} تعديل)؟`)) return;
+  const left=[];
+  await dsRun(g,async x=>{ try{ const back=x.had?x.old:null; await dsRpc(x.code,x.col,back,x.now,back??'','undo'); }catch(er){ left.push(x); throw er; } });
+  if(left.length) D.saved[D.saved.length-1]=left; else D.saved.pop();
+  dsBarDraw();
+}
+function dsRedo(){ const a=D.redo.pop(); if(!a) return; D.undo.push(a); dsSetPend(a.k,a.to); dsDraw(); }
+async function dsRevertAll(){
+  if(!navigator.onLine) return alert('يحتاج اتصال بالإنترنت');
+  let log; try{ await dsLoad(); log=await all('dept_sheet_activity','*',q=>q.eq('period_id',S.period.id).order('id')); }catch(er){ return alert(er.message); }
+  const first={}; log.forEach(a=>{first[a.student_code+'|'+a.col]??=a;});
+  const list=Object.values(first).map(a=>{
+    const code=a.student_code, col=a.col, ov=DS_OV.includes(col), cur=dsStored(code,col);
+    const target=ov?(a.had_override?a.old_value:null):a.old_value;
+    return {code,col,cur,target,ov};
+  }).filter(x=>x.ov?x.cur!==x.target&&x.cur!==null:x.cur!==x.target);
+  const n=Object.keys(D.pend).length;
+  if(!list.length&&!n) return alert('لا توجد تعديلات للرجوع عنها');
+  if(!confirm(`سيتم الرجوع عن كل ما عُدّل من هذا الكشف (${list.length} خانة، من كل الجلسات)${n?` وإلغاء ${n} تعديل غير محفوظ`:''}. متابعة؟`)) return;
+  D.pend={}; D.undo=[]; D.redo=[];
+  await dsRun(list,x=>dsRpc(x.code,x.col,x.target,x.cur,x.target??'','restore'));
+  D.saved=[]; dsBarDraw();
+}
+async function dsLog(allS){
+  let rows; try{ rows=await all('dept_sheet_activity','*',q=>{q=q.eq('period_id',S.period.id);if(!allS)q=q.eq('batch',D.batch);return q.order('id',{ascending:false});}); }catch(er){ return alert(er.message); }
+  const K={edit:'تعديل',undo:'تراجع',restore:'استرجاع'};
+  const box=$('#dsLog');
+  box.innerHTML=`<div class="dsRow"><b>${allS?'كل جلسات التعديل':'نشاط جلسة التعديل الحالية'} (${rows.length})</b><button id="lgT">${allS?'الجلسة الحالية فقط':'عرض كل الجلسات'}</button><button id="lgX">إغلاق</button></div>
+  <div style="max-height:260px;overflow:auto">${rows.map(a=>`<div style="border-bottom:1px solid #ddd;padding:3px 0">${new Date(a.at).toLocaleString('ar-EG')} — <b>${K[a.kind]||a.kind}</b>: ${e(a.student_name)} (${e(a.student_code)}) — ${DS_COL[a.col]||e(a.col)}: من «${e(a.old_value||'فارغ')}» إلى «${e(a.new_value||'فارغ')}»${allS?` — ${e(a.user_name||'')}`:''}</div>`).join('')||'<div class="muted">لا يوجد نشاط بعد</div>'}</div>`;
+  $('#lgT').onclick=()=>dsLog(!allS); $('#lgX').onclick=()=>box.innerHTML='';
+}
+addEventListener('beforeunload',ev=>{ if(D&&D.pend&&Object.keys(D.pend).length){ev.preventDefault();ev.returnValue='';} });
+
 const DS_PASS=60;
-const dsRow=s=>{
-  const l=D.L[s.student_code]||{}, c=t=>D.C[s.student_code+'|'+t]||{}, labRec=l.sessions_recorded>0, labAbs=labRec&&Number(l.sessions_attended)===0;
+const dsRow=(s,raw)=>{
+  const code=s.student_code, l=D.L[code]||{}, c=t=>D.C[code+'|'+t]||{}, labRec=l.sessions_recorded>0, labAbs0=labRec&&Number(l.sessions_attended)===0;
   const n=v=>typeof v==='number'?v:0, rnd=v=>Math.round(v*100)/100;
-  const r={s,act:10,q2:dsNum(l.quiz2_10)??'غـ',q1:dsNum(l.quiz1_10)??'غـ',
-    lp:labAbs?'غـ':(labRec?dsNum(l.participation_4):null),
-    la:labAbs?'غـ':(labRec?rnd(Number(l.att_sum_3||0)+Number(l.beh_sum_3||0)):null)};
+  /* تعديل غير محفوظ ← تعديل محفوظ ← القيمة المحسوبة */
+  const pick=(col,base)=>{
+    const k=code+'|'+col; let v;
+    if(!raw&&D.pend&&k in D.pend) v=D.pend[k]; else if(D.ov&&DS_OV.includes(col)&&k in D.ov) v=D.ov[k]; else return base;
+    v=String(v).trim(); return v===''?null:dsNum(v);
+  };
+  const la=pick('la',labAbs0?'غـ':(labRec?rnd(Number(l.att_sum_3||0)+Number(l.beh_sum_3||0)):null)), labAbs=la==='غـ';
+  const r={s,act:pick('act',10),la,lp:pick('lp',labAbs?'غـ':(labRec?dsNum(l.participation_4):null)),
+    q1:pick('q1',dsNum(l.quiz1_10))??'غـ',q2:pick('q2',dsNum(l.quiz2_10))??'غـ'};
   r.lt=rnd(n(r.la)+n(r.lp)+n(r.q1)+n(r.q2));
   [['r','labor'],['p','postnatal'],['a','antenatal']].forEach(([k,t])=>{
-    const x=c(t), sheet=dsNum(x.sheet_score_15);
-    if(x.absent_all){ r[k+'a']=r[k+'s']=r[k+'t']='غـ'; return; }
-    const att=dsNum(x.avg_att_beh_5), rec=att!==null;
-    r[k+'a']=att; r[k+'s']=sheet??(rec?'—':null); r[k+'t']=rec||sheet!==null?rnd(n(att)+n(sheet)):null;
+    const x=c(t), att=pick(k+'a',x.absent_all?'غـ':dsNum(x.avg_att_beh_5)), sheet=pick(k+'s',dsNum(x.sheet_score_15));
+    r[k+'a']=att;
+    if(att==='غـ'){ r[k+'s']=r[k+'t']='غـ'; return; }
+    const rec=typeof att==='number';
+    r[k+'s']=sheet??(rec?'—':null); r[k+'t']=rec||sheet!==null?rnd(n(att)+n(sheet)):null;
   });
   r.tot=rnd(['act','lt','rt','pt','at'].reduce((a,k)=>a+n(r[k]),0));
   r.low=r.tot<DS_PASS;
@@ -1429,6 +1571,9 @@ main.ds{max-width:1180px;padding:.8em}
   .dsSheet td.nm{font-size:10px}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+.dsSheet table tbody tr td.ed{cursor:pointer;outline:1px dashed #1d7285;outline-offset:-3px}
+.dsSheet table tbody tr td.chg{background:#ffe58a!important}
+#dsTools button:disabled{opacity:.45}
 .dsSheet table tbody tr.low td{background:#f8c9c4!important;font-weight:700}
 .dsSheet table tbody tr.low td:first-child{color:#b3261e!important;box-shadow:inset 0 0 0 2px #b3261e}
 .dsSheet table tbody tr.bad td:nth-child(7){background:#ffd966!important}
@@ -1444,24 +1589,28 @@ async function dsOpen(){
       all('students','student_code,group_code,serial_no,full_name',q=>q.order('student_code')),
       all('v_clinical_summary','*',q=>f(q).order('student_code').order('training_type_code')),
       all('v_lab_summary','*',q=>f(q).order('student_code'))]);
-    D={merge:false,stu,grp:grp.map(g=>g.code).sort(nat),C:Object.fromEntries(cl.map(r=>[r.student_code+'|'+r.training_type_code,r])),L:Object.fromEntries(lb.map(r=>[r.student_code,r]))};
+    D={merge:false,ov:{},pend:{},undo:[],redo:[],saved:[],batch:dsUUID(),edit:false,stu,grp:grp.map(g=>g.code).sort(nat),C:Object.fromEntries(cl.map(r=>[r.student_code+'|'+r.training_type_code,r])),L:Object.fromEntries(lb.map(r=>[r.student_code,r]))};
+    await dsLoad();
   }catch(er){ app.innerHTML=`<main><div class="card">فشل التحميل: ${e(er.message)}<br><button onclick="dsClose()">رجوع</button></div></main>`; return; }
   app.innerHTML=DS_CSS+`<main class="ds"><div class="dsBar dsNo">
     <div class="dsRow"><button onclick="dsClose()">→ رجوع</button><b>الدرجات بتنسيق القسم</b><span class="muted">${D.stu.length} طالب</span></div>
     <div class="dsRow"><label><input type="checkbox" id="dsM"> دمج كل المجموعات في مجموعة واحدة (ترتيب أبجدي)</label><label><input type="checkbox" id="dsL"> عرض الأقل من 60 فقط</label></div>
     <div class="dsRow" id="dsInfo"></div>
+    <div class="dsRow" id="dsTools"></div><div class="muted" id="dsSt" role="status"></div><div id="dsLog"></div>
     <div class="dsRow"><button onclick="window.print()">🖨️ طباعة / PDF</button><button id="dsX" onclick="dsExcel()">📊 تصدير Excel</button></div>
     </div><div id="dsBody"></div></main>`;
+  $('#dsBody').onclick=ev=>{const td=ev.target.closest('td.ed'); if(td) dsCell(td);};
   $('#dsM').onchange=ev=>{D.merge=ev.target.checked;dsDraw();};
   $('#dsL').onchange=ev=>{D.low=ev.target.checked;dsDraw();};
   scrollTo(0,0); dsDraw();
 }
-function dsClose(){ D=null; staffView('scores'); }
+function dsClose(){ if(D&&D.busy) return; if(D&&Object.keys(D.pend).length&&!confirm('توجد تعديلات غير محفوظة. الخروج بدون حفظ؟')) return; D=null; staffView('scores'); }
 function dsDraw(){
+  dsBarDraw();
   const all=D.stu.map(dsRow), bad=all.filter(r=>r.bad);
   $('#dsInfo').innerHTML=`<span style="background:#f8c9c4;color:#000;padding:2px 10px;border:1px solid #b3261e">أقل من ${DS_PASS}: ${all.filter(r=>r.low).length} طالب</span>`+(bad.length?`<div style="color:#b3261e">⚠ للمراجعة: له درجة Quiz 2 وغائب الثلاث جلسات: ${bad.map(r=>`${e(r.s.full_name)} (${e(r.s.group_code)})`).join('، ')}</div>`:'');
   const colg=`<colgroup>${DSC.map((c,i)=>`<col style="width:${i===0?'6%':'3.7%'}">`).join('')}<col><col style="width:3.6%"></colgroup>`;
-  const v=t=>`<th class="v"><span>${t}</span></th>`, tr1=r=>`<tr class="${r.low?'low':''}${r.bad?' bad':''}">${DSC.map(c=>`<td>${e(r[c[0]]??'')}</td>`).join('')}<td class="nm" title="${e(r.s.full_name)}">${e(r.s.full_name)}</td><td>${r.no}</td></tr>`;
+  const v=t=>`<th class="v"><span>${t}</span></th>`, tr1=r=>`<tr class="${r.low?'low':''}${r.bad?' bad':''}" data-s="${e(r.s.student_code)}">${DSC.map(c=>{const ed=D.edit&&!DS_RO.includes(c[0]);return `<td${ed?` data-c="${c[0]}" class="ed${r.s.student_code+'|'+c[0] in D.pend?' chg':''}"`:''}>${e(r[c[0]]??'')}</td>`;}).join('')}<td class="nm" title="${e(r.s.full_name)}">${e(r.s.full_name)}</td><td>${r.no}</td></tr>`;
   $('#dsBody').innerHTML=dsSheets().map(sh=>`<section class="dsSheet"><table>${colg}<thead>
     <tr><th class="ttl" colspan="18"><img src="${LOGO}" alt="">${DS_TITLE}</th></tr>
     <tr${D.merge?' class="dsAll"':''}><th class="code" colspan="18" dir="auto">${e(sh.name)}</th></tr>
@@ -1474,6 +1623,7 @@ async function dsDownload(wb,name){
   a.download=`${name}_${new Date().toISOString().slice(0,10)}.xlsx`; a.click();
 }
 async function dsExcel(){
+  if(Object.keys(D.pend).length) return alert('احفظ أو ألغِ التعديلات قبل التصدير');
   const b=$('#dsX'); b.disabled=true; b.textContent='جارٍ التجهيز...';
   try{
     const sheets=dsSheets(); if(!sheets.length) throw new Error('لا توجد نتائج للتصدير');
