@@ -2024,7 +2024,21 @@ async function deFlip(aid,sid){ const a=S.de.as[aid], pr=a.status==='absent', p=
 @keyframes ktFrameGlow{0%,100%{box-shadow:0 0 3px #ffb300}50%{box-shadow:0 0 18px 6px #ffc533}}
 #ktSide h3{margin:0 0 4px;font-size:1.05em}#ktSide h4{margin:14px 0 4px;font-size:.95em}#ktSide small{color:#6b5a30;display:block}
 .ktT{border-top:2px dashed #d9a520;padding:8px 0}.ktT b{display:block}.ktT span{display:inline-block;background:#e6f5ec;color:#1f7a46;font-weight:700;border-radius:6px;padding:1px 8px;margin:3px 0 0 4px;font-size:.85em}
-@media(max-width:760px){#ktBody{flex-direction:column;overflow:auto}#ktSide{width:auto;max-height:38vh;order:-1}#ktFrame{min-height:60vh}}
+#ktTabs{display:none}
+@media(max-width:900px),(max-height:500px){
+#ktBar{gap:5px;padding:6px;padding-top:calc(6px + env(safe-area-inset-top,0px));font-size:13px}
+#ktBar>b{flex-basis:100%}
+#ktBar button,#ktBar input{padding:6px 9px;min-height:34px;margin:0;width:auto}
+#ktBar input[type=number]{width:56px}
+#ktTabs{display:flex;gap:6px;padding:6px;background:#dfeaec}
+#ktTabs button{flex:1;font:inherit;font-weight:700;padding:8px;border-radius:8px;border:2px solid #0b2c4a;background:#fff;color:#0b2c4a;cursor:pointer}
+#ktTabs button[aria-pressed=true]{background:#0b2c4a;color:#fff}
+#ktBody{padding:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+#ktFrame{width:100%}
+#ktSide{display:none;flex:1;width:auto;min-width:0;min-height:0;margin:0;overflow-wrap:anywhere;-webkit-overflow-scrolling:touch}
+#ktBox.tick #ktSide{display:block}
+#ktBox.tick #ktFrame{display:none}
+}
 @media(prefers-reduced-motion:reduce){#ktTop,#ktSide{animation:none;box-shadow:0 0 12px 4px #ffc533}}
 </style>
 <script>
@@ -2194,11 +2208,14 @@ function drawTicket(t){
 }
 function doc(){
  const d=frame.contentDocument;d.open();
- d.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف موقف التدريب العملي</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"><style>'+CSS+'.tk{break-before:page}td.fx,.chips span.fx{background:#fff1b8!important;color:#14333f!important;box-shadow:inset 0 0 0 2px #f5b800,0 0 10px 2px rgba(255,200,60,.9);font-weight:800;position:relative}.chips span.fx{display:inline-block}@media screen{td.fx{animation:fxp 2s ease-in-out infinite}@keyframes fxp{50%{box-shadow:inset 0 0 0 2px #f5b800,0 0 16px 5px rgba(255,200,60,1)}}}@media(prefers-reduced-motion:reduce){td.fx{animation:none}}.ktT{break-inside:avoid;border-top:1px dashed #999;padding:2mm 0;font-size:10pt}.ktT b{display:block}.ktT span{margin-inline-start:3mm;color:#1f7a46;font-weight:700}.ktT small{display:block}@media screen{body{padding:8px;min-width:1000px}}</style></head><body></body></html>');d.close();
+ d.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف موقف التدريب العملي</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"><style>'+CSS+'.tk{break-before:page}td.fx,.chips span.fx{background:#fff1b8!important;color:#14333f!important;box-shadow:inset 0 0 0 2px #f5b800,0 0 10px 2px rgba(255,200,60,.9);font-weight:800;position:relative}.chips span.fx{display:inline-block}@media screen{td.fx{animation:fxp 2s ease-in-out infinite}@keyframes fxp{50%{box-shadow:inset 0 0 0 2px #f5b800,0 0 16px 5px rgba(255,200,60,1)}}}@media(prefers-reduced-motion:reduce){td.fx{animation:none}}.ktT{break-inside:avoid;border-top:1px dashed #999;padding:2mm 0;font-size:10pt}.ktT b{display:block}.ktT span{margin-inline-start:3mm;color:#1f7a46;font-weight:700}.ktT small{display:block}@media screen{body{padding:8px;min-width:1000px}}@media screen and (max-width:900px){body{min-width:0;padding:6px}.cover{padding-top:8px}.cover h1{font-size:15pt}.cover table{width:100%}.g table.l,.l tbody,.l thead,.l thead tr:first-child,.l thead th.h,.l tbody tr,.l td{display:block;width:auto}.l colgroup,.l thead tr+tr{display:none}.l{font-size:13px!important}.h div{flex-wrap:wrap;gap:6px}.l tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border:2px solid #1d7285;border-radius:10px;padding:6px;margin:0 0 10px}.l td{padding:4px;border-radius:6px}.l td:first-child{display:none}.l td.n,.l td.note{grid-column:1/-1}.l td.n{font-size:15px}.l td.note{text-align:right}.l td[data-l]::before{content:attr(data-l);display:block;font-size:11px;opacity:.7;font-weight:400}}</style></head><body></body></html>');d.close();
 }
 function show(){
  doc();
  if(mode==='full')render(rows);else renderLow(rows,data,Number(document.querySelector('#ktLim').value)||60);
+ /* عنوان كل خانة لعرض الموبايل */
+ frame.contentDocument.querySelectorAll('table.l').forEach(t=>{const h=[...t.tHead.rows[1].cells].map(c=>c.textContent);
+  t.querySelectorAll('tbody tr').forEach(tr=>[...tr.cells].forEach((c,i)=>{if(i>1&&!c.classList.contains('note'))c.dataset.l=h[i]}))});
 }
 async function load(){
  const btns=document.querySelectorAll('#ktBar .need');btns.forEach(b=>b.disabled=true);msgEl.textContent='جارٍ تحميل البيانات...';
@@ -2214,17 +2231,66 @@ async function load(){
 return function(){
  if(document.querySelector('#ktBox'))return;
  const box=document.createElement('div');box.id='ktBox';
- box.innerHTML='<div id="ktBar"><b>آخر إحصائية للتخلفات</b><button class="need" id="ktFull">الكشف الكامل</button><button class="need" id="ktLow">الأقل من</button><input id="ktLim" type="number" value="60" aria-label="الحد من 100"><button class="need" id="ktPdf">حفظ PDF / طباعة</button><label><input type="checkbox" id="ktInc" style="width:auto" checked> ضم التذكرة للـ PDF</label><button class="need" id="ktRe">تحديث</button><button id="ktX">إغلاق</button><div id="ktMsg"></div></div><div id="ktBody"><iframe id="ktFrame" title="كشف التدريب"></iframe><aside id="ktSide"></aside></div>';
+ box.innerHTML='<div id="ktBar"><b>آخر إحصائية للتخلفات</b><button class="need" id="ktFull">الكشف الكامل</button><button class="need" id="ktLow">الأقل من</button><input id="ktLim" type="number" value="60" aria-label="الحد من 100"><button class="need" id="ktPdf">حفظ PDF / طباعة</button><label><input type="checkbox" id="ktInc" style="width:auto" checked> ضم التذكرة للـ PDF</label><button class="need" id="ktRe">تحديث</button><button id="ktX">إغلاق</button><div id="ktMsg"></div></div><div id="ktTabs"><button id="ktT1" aria-pressed="true">📋 الكشف</button><button id="ktT2" aria-pressed="false">🎫 تذكرة التعديلات</button></div><div id="ktBody"><iframe id="ktFrame" title="كشف التدريب"></iframe><aside id="ktSide"></aside></div>';
  document.body.appendChild(box);document.body.style.overflow='hidden';
  frame=box.querySelector('#ktFrame');msgEl=box.querySelector('#ktMsg');sideEl=box.querySelector('#ktSide');doc();
  const on=(i,f)=>box.querySelector(i).onclick=f;
- on('#ktFull',()=>{mode='full';show()});on('#ktLow',()=>{mode='low';show()});on('#ktRe',load);
+ const tab=t=>{box.classList.toggle('tick',t);box.querySelector('#ktT1').setAttribute('aria-pressed',!t);box.querySelector('#ktT2').setAttribute('aria-pressed',t)};
+ on('#ktT1',()=>tab(false));on('#ktT2',()=>tab(true));
+ on('#ktFull',()=>{mode='full';tab(false);show()});on('#ktLow',()=>{mode='low';tab(false);show()});on('#ktRe',load);
  on('#ktX',()=>{box.remove();document.body.style.overflow=''});
- on('#ktPdf',async()=>{const d=frame.contentDocument;d.querySelector('.tk')?.remove();
+ on('#ktPdf',async()=>{tab(false);const d=frame.contentDocument;d.querySelector('.tk')?.remove();
   if(box.querySelector('#ktInc').checked)d.body.insertAdjacentHTML('beforeend','<section class="tk">'+ticket+'</section>');
   await d.fonts.ready;frame.contentWindow.focus();frame.contentWindow.print()});
  load();
 };
+})();
+</script>
+<style id="mobStyle">
+@media screen and (max-width:700px){
+html,body{max-width:100%;overflow-x:hidden}
+img,svg,video,canvas{max-width:100%}
+main{padding:.7em;min-width:0}
+.top{flex-wrap:wrap;gap:.4em;padding:.5em .6em}
+.top>.brand{min-width:0;flex:1 1 100%}.brand>div{min-width:0;overflow-wrap:anywhere}
+.top>div:last-child{flex:1 1 100%;flex-wrap:wrap;justify-content:center}
+.top button{padding:.25em .7em;font-size:.9em}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em}.card{padding:.75em;min-width:0}
+.seg{flex-wrap:wrap}.seg>button{flex:1 1 28%;padding:.35em .4em;font-size:.88em}
+.dash{grid-template-columns:minmax(0,1fr)}.dc{min-width:0;padding:.8em}.dc.w2{grid-column:auto}.rg{flex-wrap:wrap;justify-content:center}
+.bar2>*{flex:1 1 140px;min-width:0}
+.row{gap:.4em;padding:.6em;flex-wrap:wrap}
+.modal{padding:0}.sheet{max-width:100%;max-height:94dvh;padding:.9em;overflow-wrap:anywhere}
+.chip{white-space:normal}
+.tw{overflow:visible;box-shadow:none}
+table.mc,table.mc thead,table.mc tbody,table.mc td{display:block;width:auto}
+table.mc tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#fff;border:2px solid var(--line);border-radius:10px;padding:6px;margin:0 0 10px}
+table.mc tr.mh{display:none}
+table.mc tr.mh.pick{display:block}table.mc tr.mh.pick th{display:none}table.mc tr.mh.pick th:first-child{display:block;position:static;text-align:center}
+table.mc td{white-space:normal;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:6px;padding:4px 6px;min-width:0}
+table.mc td.wide{grid-column:1/-1}
+table.mc td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:#5d7780;font-weight:400}
+#attA{overflow-x:auto}#attA td:nth-child(2),#attA th:nth-child(2){position:sticky;right:0;z-index:1;white-space:normal;min-width:110px;max-width:130px;background:#fff;color:#0b2c4a}
+.dsSheet{-webkit-overflow-scrolling:touch}
+.top{position:relative}
+.top .deTop span{display:inline}
+.sheet>div:first-child{flex-wrap:wrap}.sheet>div:first-child>div:first-child{flex:1 1 100%!important}
+.sheet>div:first-child button{flex:1;white-space:nowrap}
+}
+</style>
+<script>
+/* تحويل الجداول لكروت على الموبايل */
+(()=>{
+ const run=()=>document.querySelectorAll('table:not(.mc)').forEach(t=>{
+  if(t.closest('.dsSheet,#attA,#ktBox')||!t.rows.length)return;
+  const hr=t.rows[0],h=[...hr.cells];
+  if(!h.every(c=>c.tagName==='TH'&&c.colSpan===1&&c.rowSpan===1))return;
+  t.classList.add('mc');hr.classList.add('mh');if(hr.querySelector('input'))hr.classList.add('pick');
+  const names=h.map(c=>c.textContent.trim());
+  [...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>{const l=names[i];if(l)c.dataset.l=l;
+   if(c.colSpan>1||/الاسم|الطالب|الدكتور|ماذا|ملاحظ|إجراء|المجموعات/.test(l||'')||c.textContent.length>28)c.classList.add('wide')}));
+ });
+ new MutationObserver(run).observe(document.body,{childList:true,subtree:true});run();
 })();
 </script>
 </body>
