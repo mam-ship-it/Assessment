@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#10343f">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>تقييم التدريب العملي - تمريض</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preconnect" href="https://arbgzaiipplvqynpqmch.supabase.co">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Aref+Ruqaa:wght@700&display=swap" rel="stylesheet">
@@ -2025,7 +2025,7 @@ async function deFlip(aid,sid){ const a=S.de.as[aid], pr=a.status==='absent', p=
 #ktSide h3{margin:0 0 4px;font-size:1.05em}#ktSide h4{margin:14px 0 4px;font-size:.95em}#ktSide small{color:#6b5a30;display:block}
 .ktT{border-top:2px dashed #d9a520;padding:8px 0}.ktT b{display:block}.ktT span{display:inline-block;background:#e6f5ec;color:#1f7a46;font-weight:700;border-radius:6px;padding:1px 8px;margin:3px 0 0 4px;font-size:.85em}
 #ktTabs{display:none}
-@media(max-width:900px),(max-height:500px){
+@media(max-width:900px),(max-height:500px),(hover:none) and (pointer:coarse){
 #ktBar{gap:5px;padding:6px;padding-top:calc(6px + env(safe-area-inset-top,0px));font-size:13px}
 #ktBar>b{flex-basis:100%}
 #ktBar button,#ktBar input{padding:6px 9px;min-height:34px;margin:0;width:auto}
@@ -2208,7 +2208,7 @@ function drawTicket(t){
 }
 function doc(){
  const d=frame.contentDocument;d.open();
- d.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف موقف التدريب العملي</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"><style>'+CSS+'.tk{break-before:page}td.fx,.chips span.fx{background:#fff1b8!important;color:#14333f!important;box-shadow:inset 0 0 0 2px #f5b800,0 0 10px 2px rgba(255,200,60,.9);font-weight:800;position:relative}.chips span.fx{display:inline-block}@media screen{td.fx{animation:fxp 2s ease-in-out infinite}@keyframes fxp{50%{box-shadow:inset 0 0 0 2px #f5b800,0 0 16px 5px rgba(255,200,60,1)}}}@media(prefers-reduced-motion:reduce){td.fx{animation:none}}.ktT{break-inside:avoid;border-top:1px dashed #999;padding:2mm 0;font-size:10pt}.ktT b{display:block}.ktT span{margin-inline-start:3mm;color:#1f7a46;font-weight:700}.ktT small{display:block}@media screen{body{padding:8px;min-width:1000px}}@media screen and (max-width:900px){body{min-width:0;padding:6px}.cover{padding-top:8px}.cover h1{font-size:15pt}.cover table{width:100%}.g table.l,.l tbody,.l thead,.l thead tr:first-child,.l thead th.h,.l tbody tr,.l td{display:block;width:auto}.l colgroup,.l thead tr+tr{display:none}.l{font-size:13px!important}.h div{flex-wrap:wrap;gap:6px}.l tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border:2px solid #1d7285;border-radius:10px;padding:6px;margin:0 0 10px}.l td{padding:4px;border-radius:6px}.l td:first-child{display:none}.l td.n,.l td.note{grid-column:1/-1}.l td.n{font-size:15px}.l td.note{text-align:right}.l td[data-l]::before{content:attr(data-l);display:block;font-size:11px;opacity:.7;font-weight:400}}</style></head><body></body></html>');d.close();
+ d.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف موقف التدريب العملي</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"><style>'+CSS+'.tk{break-before:page}td.fx,.chips span.fx{background:#fff1b8!important;color:#14333f!important;box-shadow:inset 0 0 0 2px #f5b800,0 0 10px 2px rgba(255,200,60,.9);font-weight:800;position:relative}.chips span.fx{display:inline-block}@media screen{td.fx{animation:fxp 2s ease-in-out infinite}@keyframes fxp{50%{box-shadow:inset 0 0 0 2px #f5b800,0 0 16px 5px rgba(255,200,60,1)}}}@media(prefers-reduced-motion:reduce){td.fx{animation:none}}.ktT{break-inside:avoid;border-top:1px dashed #999;padding:2mm 0;font-size:10pt}.ktT b{display:block}.ktT span{margin-inline-start:3mm;color:#1f7a46;font-weight:700}.ktT small{display:block}@media screen and (min-width:901px) and (hover:hover){body{padding:8px;min-width:1000px}}@media screen and (max-width:900px),screen and (hover:none) and (pointer:coarse){body{min-width:0;padding:6px}.cover{padding-top:8px}.cover h1{font-size:15pt}.cover table{width:100%}.g table.l,.l tbody,.l thead,.l thead tr:first-child,.l thead th.h,.l tbody tr,.l td{display:block;width:auto}.l colgroup,.l thead tr+tr{display:none}.l{font-size:13px!important}.h div{flex-wrap:wrap;gap:6px}.l tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border:2px solid #1d7285;border-radius:10px;padding:6px;margin:0 0 10px}.l td{padding:4px;border-radius:6px}.l td:first-child{display:none}.l td.n,.l td.note{grid-column:1/-1}.l td.n{font-size:15px}.l td.note{text-align:right}.l td[data-l]::before{content:attr(data-l);display:block;font-size:11px;opacity:.7;font-weight:400}}</style></head><body></body></html>');d.close();
 }
 function show(){
  doc();
@@ -2246,8 +2246,9 @@ return function(){
 };
 })();
 </script>
+<style id="mobGuard">html,body{max-width:100%;overflow-x:clip}#ktBox,#cdMod{width:100%;max-width:100vw;overflow-x:hidden}#ktBox{box-sizing:border-box}</style>
 <style id="mobStyle">
-@media screen and (max-width:700px){
+@media screen and (max-width:700px),screen and (hover:none) and (pointer:coarse) and (max-width:1100px){
 html,body{max-width:100%;overflow-x:hidden}
 img,svg,video,canvas{max-width:100%}
 main{padding:.7em;min-width:0}
